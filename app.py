@@ -467,64 +467,54 @@ class QuotaOrAuthKeyError(Exception):
 @st.cache_data(ttl=3600, show_spinner=False)
 def discover_gemini_models_cached(key_fingerprint: str, _api_key: str):
     """
-    Cache danh sách model khả dụng của từng API Key trong 3600 giây (1 giờ)
-    để không phải gọi lại client.models.list() ở mỗi lượt tạo báo cáo / chat / map cột.
+    Ưu tiên các model văn bản có hạn mức ổn định nhất lên đầu (gemini-2.5-flash / flash-lite / 2.0-flash),
+    và chặn tuyệt đối các model tạo ảnh ('image', 'imagen') vốn có limit = 0 ở gói miễn phí.
     """
-    fallback_models = [
+    priority_text_models = [
         "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
-        "gemini-3-flash-preview",
-        "gemini-3.1-flash-lite-preview",
-        "gemini-3.1-pro-preview",
         "gemini-2.0-flash",
+        "gemini-3-flash-preview",
+        "gemini-2.5-pro",
         "gemini-1.5-flash",
+        "gemini-3.1-flash-lite",
+        "gemini-3.1-pro-preview",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
     ]
     excluded_keywords = (
-        "embedding", "imagen", "veo", "tts", "audio", "live",
+        "image", "imagen", "embedding", "veo", "tts", "audio", "live",
         "aqa", "robotics", "computer-use", "deep-research", "vision"
     )
 
-    final_model_list = []
+    available_from_api = []
     try:
         client = genai.Client(api_key=_api_key)
-        available_from_api = []
         for m in client.models.list():
             m_name = getattr(m, "name", "")
             if m_name.startswith("models/"):
                 m_name = m_name.replace("models/", "")
-
             m_lower = m_name.lower()
             if "gemini" not in m_lower:
                 continue
             if any(bad in m_lower for bad in excluded_keywords):
                 continue
-
             supported_actions = getattr(m, "supported_actions", None)
             if supported_actions and "generateContent" not in supported_actions:
                 continue
-
             available_from_api.append(m_name)
-
-        flash_first = [x for x in available_from_api if "flash" in x.lower() or "lite" in x.lower()]
-        others = [x for x in available_from_api if x not in flash_first]
-
-        flash_sorted = sorted(
-            flash_first,
-            key=lambda x: (
-                0 if ("2.5" in x or "3." in x or "3-" in x) else 1,
-                0 if "preview" not in x.lower() else 1,
-                x
-            )
-        )
-        final_model_list = flash_sorted + others
     except Exception:
-        final_model_list = []
+        return priority_text_models
 
-    for c in fallback_models:
-        if c not in final_model_list:
-            final_model_list.append(c)
-
-    return final_model_list[:6]
+    # Đặt các model văn bản ổn định lên đầu tiên
+    ordered = [m for m in priority_text_models if m in available_from_api]
+    for m in priority_text_models:
+        if m not in ordered:
+            ordered.append(m)
+    for m in available_from_api:
+        if m not in ordered and ("flash" in m.lower() or "lite" in m.lower()):
+            ordered.append(m)
+    return ordered[:6]
 
 
 def call_gemini_single_key(api_key: str, prompt: str, has_backup_keys: bool = False):
@@ -549,10 +539,10 @@ def call_gemini_single_key(api_key: str, prompt: str, has_backup_keys: bool = Fa
                 last_err = f"[{model_name}] {err_str}"
                 if "API_KEY_INVALID" in err_str or "401" in err_str:
                     raise QuotaOrAuthKeyError("API Key không hợp lệ.")
-                # Nếu gặp lỗi 429 (hết quota) và có nhiều Key dự phòng -> nhảy ngay sang Key kế tiếp!
+                # Nếu gặp 429 trên 1 model, vẫn thử tối đa 3 model văn bản khác trên cùng key trước khi đổi key
                 if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "QUOTA" in err_str.upper():
                     quota_hits += 1
-                    if has_backup_keys or quota_hits >= 2:
+                    if quota_hits >= 3:
                         raise QuotaOrAuthKeyError(f"Hết hạn mức tạm thời (429) trên {model_name}.")
                     break
                 if "503" in err_str or "UNAVAILABLE" in err_str:
