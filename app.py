@@ -14,6 +14,8 @@ import sqlite3
 import requests
 import unicodedata
 from google import genai
+import os
+import base64
 
 # ================= CẤU HÌNH TRANG WEB APP =================
 st.set_page_config(
@@ -31,6 +33,10 @@ st.markdown(
     }
     [data-testid="stMetricDelta"] svg {
         display: none !important;
+    }
+    div[role="dialog"] {
+        width: 640px !important;
+        max-width: 92vw !important;
     }
     </style>
     """,
@@ -242,6 +248,7 @@ default_states = {
     "ai_chat_history": [],
     "ai_col_mapping": {},
     "ai_col_mapping_sig": None,
+    "show_promo_popup": False,
 }
 for k, v in default_states.items():
     if k not in st.session_state:
@@ -249,62 +256,204 @@ for k, v in default_states.items():
 
 
 # ================= CỔNG ĐĂNG NHẬP / ĐĂNG KÝ =================
+# ================= HÀM ĐỌC ẢNH NỀN LOCAL (NẾU CÓ FILE bg_login.png / bg_login.jpg) =================
+def get_login_bg_base64():
+    for fname in ["bg_login.png", "bg_login.jpg", "bg_login.jpeg", "bg_login.webp"]:
+        if os.path.exists(fname):
+            with open(fname, "rb") as f:
+                ext = fname.rsplit(".", 1)[-1].lower()
+                mime = "jpeg" if ext in ["jpg", "jpeg"] else ext
+                return f"data:image/{mime};base64,{base64.b64encode(f.read()).decode()}"
+    return None
+
+
+# ================= CỔNG ĐĂNG NHẬP / ĐĂNG KÝ (GIAO DIỆN AI FINTECH GLASSMORPHISM) =================
 if st.session_state["current_user"] is None:
-    st.markdown("<h1 style='text-align: center;'>🕵️‍♂️ PHANTOM COST HUNTER</h1>", unsafe_allow_html=True)
+    bg_data_uri = get_login_bg_base64()
+    if bg_data_uri:
+        bg_css = (
+            f"background: linear-gradient(135deg, rgba(8, 15, 36, 0.78), rgba(23, 37, 84, 0.84)), "
+            f"url('{bg_data_uri}') no-repeat center center fixed; background-size: cover;"
+        )
+    else:
+        bg_css = (
+            "background: radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.22) 0%, transparent 40%), "
+            "radial-gradient(circle at 82% 78%, rgba(99, 102, 241, 0.28) 0%, transparent 45%), "
+            "linear-gradient(135deg, #060b19 0%, #0f172a 48%, #1e1b4b 100%);"
+        )
+
     st.markdown(
-        "<p style='text-align: center; font-size: 1.05rem;'>Hệ thống Kiểm toán Kinh tế Đơn vị (Unit Economics) & Cố vấn AI CFO cho Nhà bán hàng TMĐT</p>",
+        f"""
+        <style>
+        [data-testid="stAppViewContainer"] {{
+            {bg_css}
+        }}
+        [data-testid="stHeader"] {{
+            background: transparent !important;
+        }}
+        [data-testid="stSidebar"] {{
+            display: none !important;
+        }}
+        /* Thẻ đăng nhập kính mờ Glassmorphism */
+        [data-testid="stVerticalBlockBorderWrapper"] {{
+            background: rgba(15, 23, 42, 0.78) !important;
+            backdrop-filter: blur(18px) !important;
+            border: 1px solid rgba(56, 189, 248, 0.35) !important;
+            border-radius: 20px !important;
+            padding: 1.4rem 1.6rem !important;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55) !important;
+        }}
+        /* Chữ nhãn & Tab sáng rõ trên nền tối */
+        .stTabs [data-baseweb="tab"] {{
+            color: #cbd5e1 !important;
+            font-weight: 600 !important;
+            font-size: 1rem !important;
+        }}
+        .stTabs [aria-selected="true"] {{
+            color: #38bdf8 !important;
+        }}
+        label, .stMarkdown p, .stCaption, [data-testid="stCaptionContainer"] {{
+            color: #e2e8f0 !important;
+        }}
+        /* Ô nhập liệu sắc nét */
+        input[type="text"], input[type="password"] {{
+            background-color: #f8fafc !important;
+            color: #0f172a !important;
+            border-radius: 10px !important;
+        }}
+        /* Nút bấm chuyển màu Cyan -> Indigo nổi bật */
+        .stFormSubmitButton button {{
+            background: linear-gradient(90deg, #0284c7 0%, #4f46e5 100%) !important;
+            color: #ffffff !important;
+            border: none !important;
+            border-radius: 10px !important;
+            font-weight: 700 !important;
+            padding: 0.6rem 1rem !important;
+            transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+        }}
+        .stFormSubmitButton button:hover {{
+            transform: translateY(-1px) !important;
+            box-shadow: 0 8px 24px rgba(56, 189, 248, 0.4) !important;
+        }}
+        .hero-pill {{
+            background: rgba(30, 41, 59, 0.72);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            border-radius: 14px;
+            padding: 0.85rem 1.1rem;
+            margin-bottom: 0.75rem;
+            color: #f1f5f9;
+            font-size: 0.95rem;
+        }}
+        </style>
+        """,
         unsafe_allow_html=True
     )
 
-    _, mid_col, _ = st.columns([1.0, 1.35, 1.0])
-    with mid_col:
+    st.markdown("<div style='height: 1.5rem;'></div>", unsafe_allow_html=True)
+    left_hero, spacer, right_card = st.columns([1.15, 0.12, 1.0])
 
-        sb_url_chk, sb_key_chk = get_supabase_config()
-        if sb_url_chk and sb_key_chk:
-            st.success("☁️ **Hệ thống Tài khoản đang hoạt động** .")
-        else:
-            st.info("💻 **Đang chạy lưu tài khoản cục bộ **")
+    with left_hero:
+        # Đồ họa Vector SVG sắc nét (AI FinTech Radar & Growth Chart) nhúng trực tiếp không bao giờ vỡ ảnh
+        st.markdown(
+            """
+            <div style="margin-bottom: 1rem;">
+                <svg width="86" height="86" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="pchGrad" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#38bdf8"/>
+                            <stop offset="100%" stop-color="#6366f1"/>
+                        </linearGradient>
+                    </defs>
+                    <rect x="4" y="4" width="92" height="92" rx="22" fill="rgba(15,23,42,0.85)" stroke="url(#pchGrad)" stroke-width="3"/>
+                    <rect x="22" y="54" width="12" height="24" rx="4" fill="#38bdf8" opacity="0.85"/>
+                    <rect x="44" y="40" width="12" height="38" rx="4" fill="#818cf8" opacity="0.9"/>
+                    <rect x="66" y="24" width="12" height="54" rx="4" fill="#10b981"/>
+                    <path d="M22 46 L48 30 L74 18" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
+                    <circle cx="74" cy="18" r="5" fill="#10b981"/>
+                </svg>
+            </div>
+            <h1 style="color: #ffffff; font-size: 2.45rem; font-weight: 800; line-height: 1.15; margin-bottom: 0.5rem;">
+                PHANTOM COST <span style="color: #38bdf8;">HUNTER</span>
+            </h1>
+            <p style="color: #94a3b8; font-size: 1.08rem; margin-bottom: 1.5rem;">
+                Hệ thống AI Giải phẫu <b>"Chi phí Ma"</b>, Kiểm toán Kinh tế Đơn vị (Unit Economics) &amp; Cố vấn <b>AI CFO</b> cho Nhà bán hàng Shopee / TikTok Shop.
+            </p>
+            <div class="hero-pill">📉 <b>Giải phẫu 5 tầng Chi phí Ma:</b> Phát hiện tức thì các mã SKU "bán càng nhiều càng lỗ".</div>
+            <div class="hero-pill">🎯 <b>Định giá ngược P_min &amp; Hòa vốn Q_BE:</b> Phòng thủ dòng tiền trước mọi kỳ Mega Sale.</div>
+            <div class="hero-pill">🤖 <b>Cố vấn AI CFO tích hợp sẵn:</b> Phác đồ tái cấu trúc 3 bước &amp; xuất Báo cáo Excel 4 sheet.</div>
+            <p style="color: #64748b; font-size: 0.85rem; margin-top: 1.2rem;">
+                Phát triển bởi đội thi <b>COSTTECH AI</b> • AI IN ECONOMICS 2026 (HCM-UTE)
+            </p>
+            """,
+            unsafe_allow_html=True
+        )
 
-        auth_tab_login, auth_tab_reg = st.tabs(["🔐 Đăng nhập", "📝 Đăng ký tài khoản mới"])
+    with right_card:
+        with st.container(border=True):
+            st.markdown("<h3 style='color: #ffffff; text-align: center; margin-top: 0;'>Truy cập Hệ thống</h3>", unsafe_allow_html=True)
 
-        with auth_tab_login:
-            with st.form("login_form"):
-                login_phone = st.text_input("📱 Số điện thoại:", placeholder="VD: 0912345678")
-                login_pwd = st.text_input("🔒 Mật khẩu:", type="password", placeholder="Nhập mật khẩu của bạn...")
-                btn_login = st.form_submit_button("🚀 Đăng nhập vào Hệ thống", use_container_width=True)
+            sb_url_chk, sb_key_chk = get_supabase_config()
+            if sb_url_chk and sb_key_chk:
+                st.markdown(
+                    "<div style='text-align:center; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.4); "
+                    "color:#6ee7b7; border-radius:10px; padding:0.45rem; font-size:0.88rem; margin-bottom:0.8rem;'>"
+                    "☁️ Hệ thống Tài khoản Cloud Online đang hoạt động</div>",
+                    unsafe_allow_html=True
+                )
+
+            auth_tab_login, auth_tab_reg = st.tabs(["🔐 Đăng nhập", "📝 Đăng ký mới"])
+
+            with auth_tab_login:
+                with st.form("login_form"):
+                    login_phone = st.text_input("📱 Số điện thoại:", placeholder="VD: 0912345678")
+                    login_pwd = st.text_input("🔒 Mật khẩu:", type="password", placeholder="Nhập mật khẩu của bạn...")
+                    btn_login = st.form_submit_button("🚀 Đăng nhập ngay", use_container_width=True)
 
             if btn_login:
                 ok, result = login_user_account(login_phone, login_pwd)
                 if ok:
                     st.session_state["current_user"] = result
+                    st.session_state["show_promo_popup"] = True
                     st.rerun()
                 else:
                     st.error(f"❌ {result}")
 
-        with auth_tab_reg:
-            with st.form("register_form"):
-                reg_name = st.text_input("👤 Họ và tên:", placeholder="VD: Nguyễn Văn A")
-                reg_phone = st.text_input("📱 Số điện thoại (Mỗi SĐT chỉ đăng ký 1 lần):", placeholder="VD: 0912345678")
-                reg_pwd = st.text_input("🔒 Mật khẩu (tối thiểu 6 ký tự):", type="password", placeholder="Tạo mật khẩu...")
-                reg_pwd2 = st.text_input("🔒 Nhập lại mật khẩu:", type="password", placeholder="Xác nhận lại mật khẩu...")
-                btn_reg = st.form_submit_button("✅ Tạo tài khoản mới", use_container_width=True)
+            with auth_tab_reg:
+                with st.form("register_form"):
+                    reg_name = st.text_input("👤 Họ và tên:", placeholder="VD: Nguyễn Văn A")
+                    reg_phone = st.text_input("📱 Số điện thoại (Mỗi SĐT đăng ký 1 lần):", placeholder="VD: 0912345678")
+                    reg_pwd = st.text_input("🔒 Mật khẩu (tối thiểu 6 ký tự):", type="password", placeholder="Tạo mật khẩu...")
+                    reg_pwd2 = st.text_input("🔒 Nhập lại mật khẩu:", type="password", placeholder="Xác nhận lại mật khẩu...")
+                    btn_reg = st.form_submit_button("✅ Tạo tài khoản mới", use_container_width=True)
 
-            if btn_reg:
-                if reg_pwd != reg_pwd2:
-                    st.error("❌ Mật khẩu nhập lại không khớp!")
-                else:
-                    ok, msg = register_user_account(reg_name, reg_phone, reg_pwd)
-                    if ok:
-                        st.success(f"🎉 {msg}")
+                if btn_reg:
+                    if reg_pwd != reg_pwd2:
+                        st.error("❌ Mật khẩu nhập lại không khớp!")
                     else:
-                        st.error(f"❌ {msg}")
+                        ok, msg = register_user_account(reg_name, reg_phone, reg_pwd)
+                        if ok:
+                            st.success(f"🎉 {msg}")
+                        else:
+                            st.error(f"❌ {msg}")
 
-        st.caption("🔒 Cam kết bảo mật: Mật khẩu mã hóa một chiều (PBKDF2-SHA256), khóa truy cập công khai bằng RLS trên máy chủ.")
+            st.caption("🔒 Mật khẩu mã hóa một chiều (PBKDF2-SHA256) • Bảo mật RLS trên máy chủ.")
     st.stop()
 
 
 # ================= TIÊU ĐỀ CHÍNH SAU KHI VÀO HỆ THỐNG =================
 current_user = st.session_state["current_user"]
+@st.dialog("📢 Bảng Giá & Ưu Đãi Đặc Biệt", width="medium")
+def show_promo_dialog():
+    if os.path.exists("quangcao.png"):
+        st.image("quangcao.png", use_container_width=True)
+    else:
+        st.warning("⚠️ Chưa tìm thấy file ảnh `quangcao.png` cùng thư mục với `app.py`.")
+    if st.button("✅ Vào sử dụng hệ thống ngay", type="primary", use_container_width=True):
+        st.rerun()
+
+if st.session_state.get("show_promo_popup"):
+    st.session_state["show_promo_popup"] = False
+    show_promo_dialog()
 st.title("🕵️‍♂️ PHANTOM COST HUNTER – HỆ THỐNG KIỂM TOÁN KINH TẾ ĐƠN VỊ & AI CFO")
 st.markdown("**Giải phẫu 'Chi phí Ma', Phân tích Điểm hòa vốn ($d_{max}, Q_{BE}$), Định giá ngược ($P_{min}$) & Kiểm toán Nhanh Khuyến Mãi**")
 st.divider()
@@ -1285,6 +1434,9 @@ with st.sidebar:
             st.session_state[k] = None
         st.session_state["sku_overrides"] = {}
         st.session_state["ai_chat_history"] = []
+        st.rerun()
+    if st.button("💎 Xem Bảng Giá Gói PRO", use_container_width=True):
+        st.session_state["show_promo_popup"] = True
         st.rerun()
 
     st.divider()
